@@ -177,10 +177,22 @@ from ..attachments import (
     build_user_content,
 )
 from ..engine import ApprovalOutcome
-from ..inbox import VIS_INBOX, VIS_INLINE, args_preview
+from ..inbox import (
+    KIND_APPROVAL,
+    KIND_DIRECTORY,
+    KIND_PLAN,
+    KIND_QUESTION,
+    VIS_INBOX,
+    VIS_INLINE,
+    args_preview,
+)
 from ..permissions import Mode
 from ..providers import AssistantTurn
 from .manager import SessionManager
+
+# Item kinds that park a turn on a human. A notification never does, so it must never
+# absorb an answer meant for one of these.
+_BLOCKING = frozenset({KIND_APPROVAL, KIND_QUESTION, KIND_DIRECTORY, KIND_PLAN})
 
 
 def create_app(manager: SessionManager) -> FastAPI:
@@ -1790,7 +1802,11 @@ def create_app(manager: SessionManager) -> FastAPI:
         def _resolve_pending(resolution: str) -> None:
             # Live WS responses resolve THE session's single pending prompt (one at a time, since the
             # agent blocks). Reconnect / Inbox resolve by id via REST instead.
-            pend = manager.inbox.pending(session_id)
+            # Only the kinds that SUSPEND a turn are answerable this way, and of those
+            # the live one is always the newest. A notification is pending too but
+            # nothing is waiting on it — answering that instead would leave the agent
+            # blocked, which is the failure this whole path exists to prevent.
+            pend = [i for i in manager.inbox.pending(session_id) if i.kind in _BLOCKING]
             if pend:
                 manager.inbox.resolve(pend[-1].id, resolution)
 

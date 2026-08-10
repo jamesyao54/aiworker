@@ -171,3 +171,18 @@ async def test_newest_pending_prompt_answers_first(tmp_path):
 
     assert store.list(session_id="s1", state=STATE_RESOLVED)[0].id == live.id
     assert stale.id in {i.id for i in store.pending("s1")}
+
+
+def test_a_notification_never_absorbs_an_answer(tmp_path):
+    """A notification is PENDING too, but nothing awaits it. Picking the newest pending
+    item without filtering by kind would hand the user's answer to the notification and
+    leave the agent suspended — the exact failure the newest-first rule prevents."""
+    from coworker.inbox import KIND_APPROVAL, KIND_DIRECTORY, KIND_PLAN, KIND_QUESTION
+
+    blocking = frozenset({KIND_APPROVAL, KIND_QUESTION, KIND_DIRECTORY, KIND_PLAN})
+    store = InboxStore(tmp_path / "inbox.json")
+    question = store.add_question("s1", "Which env?")
+    store.add_notification("s1", "Report ready")  # arrives while the question waits
+
+    answerable = [i for i in store.pending("s1") if i.kind in blocking]
+    assert [i.id for i in answerable] == [question.id]
