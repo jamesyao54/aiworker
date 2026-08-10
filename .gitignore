@@ -21,3 +21,7 @@ target/
 
 # Local secrets (live-smoke BYO keys) — never committed
 .env
+
+# Claude Code: the shared config (settings.json, commands, agents) IS committed; this is
+# the per-developer override file, which picks up machine-local permission grants.
+.claude/settings.local.json
