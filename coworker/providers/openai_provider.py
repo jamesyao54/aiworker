@@ -80,6 +80,28 @@ def _strip_foreign_sidecars(messages: list[dict[str, Any]]) -> list[dict[str, An
     ]
 
 
+# The engine strips `reasoning` from every outbound message — thinking text is
+# display-only and is never replayed as context. DeepSeek's thinking mode is the
+# exception: it REQUIRES its own `reasoning_content` back on the assistant turns it
+# produced, and 400s without it. So the text is kept as a provider-private sidecar
+# (`_compat_reasoning`, underscore-prefixed per providers/base.py, therefore stripped
+# by every other provider) and put back on the wire only when a server asks for it.
+REASONING_SIDECAR = "_compat_reasoning"
+_REASONING_REPLAY_ERROR = "reasoning_content"
+
+
+def _replay_reasoning(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Turn the private sidecar back into the wire field the server demanded."""
+    return [
+        (
+            {**m, "reasoning_content": m[REASONING_SIDECAR]}
+            if m.get("role") == "assistant" and m.get(REASONING_SIDECAR)
+            else m
+        )
+        for m in messages
+    ]
+
+
 _MAX_TOKENS_ERROR = "'max_tokens' is not supported"
 
 
@@ -92,6 +114,13 @@ def _param_fix_retry(kwargs: dict[str, Any], exc: Exception) -> dict[str, Any]:
     contract as the reasoning_effort retry: fix exactly what the server named.
     """
     msg = str(exc).lower()
+    # Reattach thinking text only for a server that named it. Guessing per vendor would
+    # push an unknown field at every other compat endpoint; reacting to the error keeps
+    # the wire minimal for everyone else.
+    if _REASONING_REPLAY_ERROR in msg and "must be passed back" in msg:
+        replayed = _replay_reasoning(kwargs.get("messages") or [])
+        if any("reasoning_content" in m for m in replayed):
+            return {**kwargs, "messages": replayed}
     if _EFFORT_ERROR in msg and kwargs.get("reasoning_effort") != "none":
         return {**kwargs, "reasoning_effort": "none"}
     if _MAX_TOKENS_ERROR in msg and "max_tokens" in kwargs:
@@ -196,12 +225,16 @@ class OpenAIProvider(ProviderClient):
         text = getattr(message, "content", None)
         tool_calls = _parse_tool_calls(getattr(message, "tool_calls", None))
         text, tool_calls = _maybe_salvage_tool_calls(text, tool_calls, tools=tools)
+        reasoning = _delta_reasoning(message)
         return AssistantTurn(
             text=text,
             tool_calls=tool_calls,
             finish_reason=getattr(choice, "finish_reason", None),
             raw=response,
-            reasoning=_delta_reasoning(message),
+            reasoning=reasoning,
+            # Persisted alongside the display copy: `reasoning` is stripped from every
+            # outbound message, so replaying it needs a sidecar that survives.
+            extras={REASONING_SIDECAR: reasoning} if reasoning else {},
             usage=_usage_from(getattr(response, "usage", None)),
         )
 
@@ -292,12 +325,14 @@ class OpenAIProvider(ProviderClient):
         text, tool_calls = _maybe_salvage_tool_calls(
             "".join(text_parts) or None, tool_calls, tools=tools
         )
+        reasoning_text = "".join(reasoning_parts) or None
         yield StreamChunk(
             turn=AssistantTurn(
                 text=text,
                 tool_calls=tool_calls,
                 finish_reason=finish_reason,
-                reasoning="".join(reasoning_parts) or None,
+                reasoning=reasoning_text,
+                extras={REASONING_SIDECAR: reasoning_text} if reasoning_text else {},
                 usage=usage,
             )
         )

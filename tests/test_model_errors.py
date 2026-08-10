@@ -84,3 +84,45 @@ def test_unrelated_errors_pass_through_raw():
         friendly_model_error("gpt-5.6-sol", RuntimeError("connection reset by peer"))
         is None
     )
+
+
+def test_thinking_reasoning_is_replayed_only_when_the_server_asks():
+    """DeepSeek's thinking mode 400s unless its own `reasoning_content` comes back on the
+    assistant turns it produced — but the engine strips thinking text from every outbound
+    message, and pushing an unknown field at every other compat endpoint would be worse.
+    So the text rides as a provider-private sidecar and returns to the wire only on the
+    error that named it.
+    """
+    from coworker.providers.openai_provider import (
+        REASONING_SIDECAR,
+        _param_fix_retry,
+    )
+
+    messages = [
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": "ok", REASONING_SIDECAR: "thinking…"},
+    ]
+    kwargs = {"model": "deepseek-v4-flash", "messages": messages}
+    err = Exception(
+        "Error code: 400 - The `reasoning_content` in the thinking mode must be "
+        "passed back to the API."
+    )
+
+    fixed = _param_fix_retry(kwargs, err)
+    assert fixed["messages"][1]["reasoning_content"] == "thinking…"
+    # The user turn is untouched; only the turn that produced the thinking carries it.
+    assert "reasoning_content" not in fixed["messages"][0]
+
+
+def test_unrelated_errors_do_not_replay_reasoning():
+    """The retry budget is shared; a different failure must not be spent reattaching."""
+    import pytest
+
+    from coworker.providers.openai_provider import REASONING_SIDECAR, _param_fix_retry
+
+    kwargs = {
+        "model": "deepseek-v4-flash",
+        "messages": [{"role": "assistant", "content": "ok", REASONING_SIDECAR: "t"}],
+    }
+    with pytest.raises(Exception):
+        _param_fix_retry(kwargs, Exception("rate limit exceeded"))
