@@ -7,5 +7,17 @@ build/
 dist/
 .coverage
 
+# Node / frontend build output. Each surface also carries its own .gitignore; these are
+# the repo-wide safety net so a new surface can't accidentally commit 9k dependency files.
+node_modules/
+.vite/
+*.tsbuildinfo
+
+# Rust (stt sidecar, Tauri shells)
+target/
+
+.DS_Store
+*.log
+
 # Local secrets (live-smoke BYO keys) — never committed
 .env

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.local
+.DS_Store
+
+# Vite's dependency pre-bundle cache
+.vite/
+
+# Tauri shell (added later)
+src-tauri/target/
+src-tauri/gen/schemas

@@ -127,3 +127,47 @@ def test_approval_body_includes_tool_args():
 
     req2 = PermissionRequest("rm", {"path": "/x"}, None, "destructive")
     assert _approval_body(req2).startswith("destructive")  # reason leads when present
+
+
+async def test_cancelled_wait_does_not_leak_a_pending_item(tmp_path):
+    """Stopping a turn must close the prompt it was parked on.
+
+    `TurnEngine._interruptible` cancels the asker coroutine mid-`wait`. If the item stays
+    PENDING it is never reachable again, and the WS handler — which answers the session's
+    pending prompt — would route every later inline answer to the abandoned item instead
+    of the live one, hanging the agent on a prompt nobody can see. Regression for that.
+    """
+    store = InboxStore(tmp_path / "inbox.json")
+    item = store.add_question("s1", "Which env?")
+
+    async def asker() -> str:
+        try:
+            return await store.wait(item.id)
+        except asyncio.CancelledError:
+            store.resolve(item.id, "")
+            raise
+
+    task = asyncio.ensure_future(asker())
+    await asyncio.sleep(0)  # let it reach the await
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+
+    assert store.pending("s1") == []
+    assert store.list(session_id="s1")[0].state == STATE_RESOLVED
+
+
+async def test_newest_pending_prompt_answers_first(tmp_path):
+    """The live prompt is always the most recent one. Answering the OLDEST pending item
+    is what turned a single leaked item into a permanently stuck session."""
+    store = InboxStore(tmp_path / "inbox.json")
+    stale = store.add_question("s1", "abandoned")
+    live = store.add_question("s1", "live")
+
+    pend = store.pending("s1")
+    store.resolve(pend[-1].id, "答案")
+
+    assert store.list(session_id="s1", state=STATE_RESOLVED)[0].id == live.id
+    assert stale.id in {i.id for i in store.pending("s1")}
