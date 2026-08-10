@@ -1,0 +1,9 @@
+# Lockfiles are committed on purpose — they pin exact transitive versions and their
+# integrity hashes, which is what makes an install reproducible and tamper-evident.
+# They are still generated files, so collapse them in review and keep them out of the
+# language stats and diff noise.
+package-lock.json linguist-generated=true -diff
+Cargo.lock        linguist-generated=true -diff
+
+# Vendored component sources (shadcn copies these in; we own but rarely read them).
+surfaces/*/src/components/ui/** linguist-vendored=true

@@ -31,12 +31,31 @@ from fastapi.responses import JSONResponse
 # (`tauri://localhost`, Windows' `http(s)://tauri.localhost`) and localhost dev/browser
 # builds. Requests with NO Origin header (curl, native clients, tests, server-to-server) are
 # allowed — the gate targets browsers, which always attach an unforgeable Origin.
-_ALLOWED_ORIGIN_RE = re.compile(
-    r"^(tauri://localhost"
+_BASE_ORIGIN_PATTERN = (
+    r"tauri://localhost"
     r"|https?://localhost(:\d+)?"
     r"|https?://127\.0\.0\.1(:\d+)?"
-    r"|https?://tauri\.localhost)$"
+    r"|https?://tauri\.localhost"
 )
+
+
+def _origin_pattern() -> str:
+    """The allowed-Origin alternation, extended by `COWORKER_EXTRA_ORIGINS`.
+
+    A self-hosted surface (a second GUI on the LAN or a Tailscale address) is served
+    from an origin the built-in list can't know. Entries are comma-separated, exact
+    origins (`scheme://host[:port]`) and are regex-escaped before joining, so an env
+    value can add an origin but never widen the gate with a stray `.*`.
+    """
+    extra = [
+        o.strip()
+        for o in os.environ.get("COWORKER_EXTRA_ORIGINS", "").split(",")
+        if o.strip()
+    ]
+    return "^(" + "|".join([_BASE_ORIGIN_PATTERN, *(re.escape(o) for o in extra)]) + ")$"
+
+
+_ALLOWED_ORIGIN_RE = re.compile(_origin_pattern())
 
 
 def _origin_allowed(origin: str | None) -> bool:
@@ -158,10 +177,22 @@ from ..attachments import (
     build_user_content,
 )
 from ..engine import ApprovalOutcome
-from ..inbox import VIS_INBOX, VIS_INLINE, args_preview
+from ..inbox import (
+    KIND_APPROVAL,
+    KIND_DIRECTORY,
+    KIND_PLAN,
+    KIND_QUESTION,
+    VIS_INBOX,
+    VIS_INLINE,
+    args_preview,
+)
 from ..permissions import Mode
 from ..providers import AssistantTurn
 from .manager import SessionManager
+
+# Item kinds that park a turn on a human. A notification never does, so it must never
+# absorb an answer meant for one of these.
+_BLOCKING = frozenset({KIND_APPROVAL, KIND_QUESTION, KIND_DIRECTORY, KIND_PLAN})
 
 
 def create_app(manager: SessionManager) -> FastAPI:
@@ -1593,6 +1624,22 @@ def create_app(manager: SessionManager) -> FastAPI:
         def _route() -> str:
             return manager.inbox_routing.route_for(session_id, agent)
 
+        async def _await_answer(item_id: str) -> str:
+            """Await a parked prompt, closing it if the turn is stopped first.
+
+            `TurnEngine._interruptible` cancels this coroutine when the user stops the
+            turn. Without this the item stays PENDING forever, and because
+            `_resolve_pending` answers `pend[0]`, every later inline answer lands on the
+            abandoned item instead of the live one — the agent then waits on a prompt
+            nobody can reach. Resolving with "" is exactly what the interrupted path
+            reports to the tool anyway.
+            """
+            try:
+                return await manager.inbox.wait(item_id)
+            except asyncio.CancelledError:
+                manager.inbox.resolve(item_id, "")
+                raise
+
         async def approver(_request) -> ApprovalOutcome:
             # The engine has already emitted PERMISSION_REQUIRED (the live inline card). Park the
             # item so the answer can also come from the Inbox / a reconnect / after a restart.
@@ -1622,7 +1669,7 @@ def create_app(manager: SessionManager) -> FastAPI:
                 )  # the pending tool call is now on disk
                 if item.visibility == VIS_INBOX:
                     await _mirror(item)
-            resolution = await manager.inbox.wait(item.id)
+            resolution = await _await_answer(item.id)
             # Accept every vocabulary: the live card sends once/always_tool/always_command/
             # always_task/deny; the Inbox / a channel send allow/always/deny.
             return manager.approval_outcome(resolution, _request, session_id)
@@ -1659,7 +1706,7 @@ def create_app(manager: SessionManager) -> FastAPI:
                             },
                         }
                     )
-            return answer_result(item.questions, await manager.inbox.wait(item.id))
+            return answer_result(item.questions, await _await_answer(item.id))
 
         async def directory_requester(args: dict, tool_call_id=None) -> dict:
             # The engine has already emitted DIRECTORY_REQUESTED. Park, await, then apply the grant.
@@ -1680,7 +1727,7 @@ def create_app(manager: SessionManager) -> FastAPI:
                 if item.visibility == VIS_INBOX:
                     await _mirror(item)
             resp = _parse_json(
-                await manager.inbox.wait(item.id)
+                await _await_answer(item.id)
             )  # {granted, path, writable}
             if not resp.get("granted"):
                 return {"granted": False, "reason": "the user declined the request"}
@@ -1725,7 +1772,7 @@ def create_app(manager: SessionManager) -> FastAPI:
                 if item.visibility == VIS_INBOX:
                     await _mirror(item)
             resp = _parse_json(
-                await manager.inbox.wait(item.id)
+                await _await_answer(item.id)
             )  # {approved, mode, feedback}
             if not resp.get("approved"):
                 return {
@@ -1755,9 +1802,13 @@ def create_app(manager: SessionManager) -> FastAPI:
         def _resolve_pending(resolution: str) -> None:
             # Live WS responses resolve THE session's single pending prompt (one at a time, since the
             # agent blocks). Reconnect / Inbox resolve by id via REST instead.
-            pend = manager.inbox.pending(session_id)
+            # Only the kinds that SUSPEND a turn are answerable this way, and of those
+            # the live one is always the newest. A notification is pending too but
+            # nothing is waiting on it — answering that instead would leave the agent
+            # blocked, which is the failure this whole path exists to prevent.
+            pend = [i for i in manager.inbox.pending(session_id) if i.kind in _BLOCKING]
             if pend:
-                manager.inbox.resolve(pend[0].id, resolution)
+                manager.inbox.resolve(pend[-1].id, resolution)
 
         workspace = ws.query_params.get("workspace")
         mcp_tools = await manager.prepare_mcp_tools(
