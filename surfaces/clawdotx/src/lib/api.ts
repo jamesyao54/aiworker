@@ -1,8 +1,12 @@
-import { httpBase, token } from "./protocol";
+import {
+  connectionToken,
+  httpBase,
+  type ConnectionConfig,
+} from "./connection";
 
-async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${httpBase()}${path}`, {
-    headers: { "X-OpenWorker-Token": token() },
+async function get<T>(path: string, config?: ConnectionConfig): Promise<T> {
+  const res = await fetch(`${httpBase(config)}${path}`, {
+    headers: { "X-OpenWorker-Token": connectionToken(config) },
   });
   if (!res.ok) throw new Error(`${path} → HTTP ${res.status}`);
   return res.json() as Promise<T>;
@@ -37,7 +41,10 @@ export interface StoredMessage {
   _display?: string;
 }
 
-export const getSettings = () => get<Settings>("/v1/settings");
+export const getSettings = (config?: ConnectionConfig) =>
+  get<Settings>("/v1/settings", config);
+
+export const probeConnection = (config: ConnectionConfig) => getSettings(config);
 
 export const getSessions = () =>
   get<{ sessions: SessionRow[] }>("/v1/sessions").then((r) => r.sessions);

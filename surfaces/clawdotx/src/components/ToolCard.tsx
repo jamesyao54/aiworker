@@ -22,17 +22,17 @@ export function ToolCard({
   const expandable = Boolean(preview);
 
   return (
-    <div className="rounded-xl border border-line bg-panel">
+    <div className="overflow-hidden rounded-lg border border-line/70 bg-panel/70">
       <button
         onClick={() => expandable && setOpen((v) => !v)}
         disabled={!expandable}
         className={cn(
-          "flex w-full items-center gap-2 px-3 py-2 text-left",
-          expandable && "transition-colors hover:bg-wash",
+          "flex min-h-8 w-full items-center gap-2 px-2.5 py-1 text-left",
+          expandable && "transition-colors hover:bg-wash/80",
         )}
       >
         <StatusMark status={status} />
-        <span className="font-mono text-xs text-ink">{name}</span>
+        <span className="font-mono text-[12px] text-ink">{name}</span>
         <span className="flex-1" />
         {expandable && (
           <ChevronRightIcon
@@ -45,7 +45,7 @@ export function ToolCard({
       </button>
 
       {open && preview && (
-        <pre className="max-h-56 overflow-auto border-t border-line px-3 py-2 font-mono text-[11px] leading-5 whitespace-pre-wrap text-dim">
+        <pre className="max-h-64 overflow-auto border-t border-line bg-paper/55 px-3 py-2.5 font-mono text-[11px] leading-5 whitespace-pre-wrap text-dim">
           {pretty(preview)}
         </pre>
       )}

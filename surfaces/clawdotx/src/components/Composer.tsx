@@ -84,35 +84,16 @@ export function Composer() {
           : "说点什么…";
 
   return (
-    <div className="shrink-0 pb-5">
+    <div className="shrink-0 bg-paper/96 pt-2 pb-3.5">
       <Column>
-        {files.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {files.map((f, i) => (
-              <span
-                key={i}
-                className="flex items-center gap-1.5 rounded-lg border border-line bg-panel px-2 py-1 text-xs text-dim"
-              >
-                {f.name || f.kind}
-                <button
-                  onClick={() => setFiles(files.filter((_, j) => j !== i))}
-                  className="text-subtle hover:text-ink"
-                >
-                  <XIcon className="size-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-
-        {/* The framed box holds the message and its submit affordance and nothing else;
-            the controls live under it on the page ground. Keeping them out of the frame
-            is what makes the box read as "the thing you are writing in" rather than as a
-            toolbar with a text field in it. */}
+        {/* One composed surface makes writing, permissions and runtime controls read as
+            a single action area, matching mature desktop agent clients. */}
         <div
           className={cn(
-            "rounded-2xl border bg-paper px-4 py-3 transition-colors",
-            disabled ? "border-line" : "border-line focus-within:border-dim/40",
+            "rounded-2xl border bg-[#fffefa] px-3 py-2.5 shadow-[0_8px_20px_rgba(43,39,33,0.055),0_1px_2px_rgba(43,39,33,0.045)] transition-[border-color,box-shadow]",
+            disabled
+              ? "border-line"
+              : "border-line focus-within:border-dim/35 focus-within:shadow-[0_10px_24px_rgba(43,39,33,0.07),0_1px_2px_rgba(43,39,33,0.05)]",
           )}
           onDrop={(e) => {
             e.preventDefault();
@@ -120,7 +101,26 @@ export function Composer() {
           }}
           onDragOver={(e) => e.preventDefault()}
         >
-          <div className="flex items-end gap-2">
+          {files.length > 0 && (
+            <div className="mb-1 flex flex-wrap gap-1.5 px-1">
+              {files.map((f, i) => (
+                <span
+                  key={i}
+                  className="flex items-center gap-1.5 rounded-lg border border-line bg-panel px-2 py-1 text-xs text-dim"
+                >
+                  {f.name || f.kind}
+                  <button
+                    onClick={() => setFiles(files.filter((_, j) => j !== i))}
+                    className="text-subtle hover:text-ink"
+                  >
+                    <XIcon className="size-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-end gap-2 px-1 pt-1">
             <textarea
               ref={box}
               value={text}
@@ -147,50 +147,30 @@ export function Composer() {
               rows={1}
               disabled={disabled}
               placeholder={placeholder}
-              className="max-h-[220px] min-h-6 flex-1 resize-none bg-transparent text-[15px] leading-6 outline-hidden placeholder:text-subtle disabled:opacity-60"
+              className="max-h-[220px] min-h-8 flex-1 resize-none bg-transparent px-1 py-1 text-[15px] leading-6 outline-hidden placeholder:text-subtle disabled:opacity-60"
             />
-            <button
-              onClick={running ? interrupt : submit}
-              disabled={disabled || (empty && !running)}
-              title={running ? "停止" : "发送 (⌘ + Enter)"}
-              aria-label={running ? "停止" : "发送"}
-              className={cn(
-                "mb-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors",
-                running
-                  ? "border border-brand-strong text-brand-strong hover:bg-brand-soft"
-                  : "bg-brand text-paper hover:bg-brand-strong disabled:bg-wash disabled:text-subtle",
-              )}
-            >
-              {running ? (
-                <SquareIcon className="size-3" />
-              ) : (
-                <ArrowUpIcon className="size-4" />
-              )}
-            </button>
           </div>
-        </div>
 
-        {/* Controls — left: what the agent may do. right: what it runs on. */}
-        <div className="mt-2 flex items-center gap-1 px-1">
-          <PickerMenu
-            label="权限模式"
-            value={mode}
-            onSelect={(id) => setMode(id as Mode)}
-            options={MODES.map((m) => ({
-              id: m.id,
-              label: m.label,
-              hint: m.hint,
-              caution: m.id === "auto",
-            }))}
-            className={cn(
-              mode === "auto"
-                ? "bg-brand-soft text-brand-strong"
-                : mode === "interactive"
-                  ? "text-dim"
-                  : "text-brand",
-            )}
-            trigger={MODES.find((m) => m.id === mode)?.label ?? mode}
-          />
+          <div className="mt-1.5 flex items-center gap-1 border-t border-line/70 pt-2">
+            <PickerMenu
+              label="权限模式"
+              value={mode}
+              onSelect={(id) => setMode(id as Mode)}
+              options={MODES.map((m) => ({
+                id: m.id,
+                label: m.label,
+                hint: m.hint,
+                caution: m.id === "auto",
+              }))}
+              className={cn(
+                mode === "auto"
+                  ? "bg-brand-soft text-brand-strong"
+                  : mode === "interactive"
+                    ? "text-dim"
+                    : "text-brand",
+              )}
+              trigger={MODES.find((m) => m.id === mode)?.label ?? mode}
+            />
 
           <button
             onClick={() => picker.current?.click()}
@@ -215,19 +195,35 @@ export function Composer() {
 
           {error && <span className="text-[11px] text-brand-strong">{error}</span>}
 
-          <div className="flex-1" />
+            <div className="flex-1" />
 
-          <ContextMeter />
+            <ContextMeter />
 
-          <PickerMenu
-            label="模型"
-            align="end"
-            value={model}
-            onSelect={setModel}
-            options={models.map((m) => ({ id: m, label: labels[m] ?? m }))}
-            className="text-dim"
-            trigger={<span className="max-w-44 truncate">{labels[model] ?? model}</span>}
-          />
+            <PickerMenu
+              label="模型"
+              align="end"
+              value={model}
+              onSelect={setModel}
+              options={models.map((m) => ({ id: m, label: labels[m] ?? m }))}
+              className="max-w-52 text-dim"
+              trigger={<span className="max-w-40 truncate">{labels[model] ?? model}</span>}
+            />
+
+            <button
+              onClick={running ? interrupt : submit}
+              disabled={disabled || (empty && !running)}
+              title={running ? "停止" : "发送 (⌘ + Enter)"}
+              aria-label={running ? "停止" : "发送"}
+              className={cn(
+                "ml-1 flex size-8 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] active:scale-95",
+                running
+                  ? "border border-brand-strong text-brand-strong hover:bg-brand-soft"
+                  : "bg-brand text-paper hover:bg-brand-strong disabled:bg-wash disabled:text-subtle",
+              )}
+            >
+              {running ? <SquareIcon className="size-3" /> : <ArrowUpIcon className="size-4" />}
+            </button>
+          </div>
         </div>
       </Column>
     </div>

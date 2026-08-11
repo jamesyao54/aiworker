@@ -3,44 +3,8 @@
 // Server side: coworker/server/app.py (ws_session) + coworker/events.py (EventType).
 // Inbound  = client → server, 9 kinds.
 // Outbound = server → client: 17 engine events, verbatim, plus 5 the server synthesizes.
-
-export const API_PORT = "8765";
-
-/** The page is served from the mini; the API lives on the same host, different port.
- *  Deriving from location.hostname is what makes a LAN/Tailscale address work — a
- *  hardcoded 127.0.0.1 would point at the *viewer's* machine. */
-function apiHost(): string {
-  const env = (import.meta as any).env;
-  return env?.VITE_OW_HOST || window.location.hostname || "127.0.0.1";
-}
-
-function apiPort(): string {
-  return (import.meta as any).env?.VITE_OW_PORT || API_PORT;
-}
-
-export const httpBase = () => `http://${apiHost()}:${apiPort()}`;
-export const wsBase = () => `ws://${apiHost()}:${apiPort()}`;
-
-let cachedToken = "";
-
-/** Fetch the launch token once per page load from the dev server's `/__token`
- *  endpoint, which re-reads the file. Must be awaited before any API call —
- *  `boot()` does this first. */
-export async function loadToken(): Promise<string> {
-  const env = (import.meta as any).env;
-  if (env?.VITE_OW_TOKEN) return (cachedToken = env.VITE_OW_TOKEN);
-  try {
-    const res = await fetch("/__token", { cache: "no-store" });
-    if (res.ok) cachedToken = (await res.text()).trim();
-  } catch {
-    // Dev server unreachable; requests will 401 and the UI says so.
-  }
-  return cachedToken;
-}
-
-export function token(): string {
-  return cachedToken;
-}
+// Runtime host, port, and token configuration lives in connection.ts — protocol types must
+// stay independent from where the current server happens to run.
 
 // ---- outbound (server → client) ----------------------------------------------
 

@@ -9,21 +9,21 @@
  *
  * Palette:
  *   #ED5537 品牌珊瑚红   #C73E2A 操作珊瑚红   #FFF0EC 浅珊瑚
- *   #263A43 深海文字色   #496876 定位灰蓝     #EAF1F4 浅灰蓝
- *   #F5F7F8 冷白背景     #FFFFFF 纯白表面
+ *   #292824 暖黑文字色   #64615B 次级文字色   #EBE9E4 暖灰交互层
+ *   #FBFAF7 纸张背景     #F4F3F0 侧栏表面
  *
  * Coral is the only saturated colour in the interface. It marks what the user acts on
  * and what needs their attention — nothing decorative wears it, or it stops meaning
- * anything. Everything else is the blue-grey ramp. */
+ * anything. Everything else is a restrained warm-neutral ramp. */
 @theme {
-  --color-paper: #ffffff;
-  --color-panel: #f5f7f8;
-  --color-wash: #eaf1f4;
-  --color-line: #e4ebef;
+  --color-paper: #fbfaf7;
+  --color-panel: #f4f3f0;
+  --color-wash: #ebe9e4;
+  --color-line: #dedbd5;
 
-  --color-ink: #263a43;
-  --color-dim: #496876;
-  --color-subtle: #8fa3ad;
+  --color-ink: #292824;
+  --color-dim: #64615b;
+  --color-subtle: #817d76;
 
   --color-brand: #ed5537;
   --color-brand-strong: #c73e2a;
@@ -38,33 +38,33 @@
 :root {
   --radius: 0.75rem;
 
-  --background: #ffffff;
-  --foreground: #263a43;
-  --card: #ffffff;
-  --card-foreground: #263a43;
-  --popover: #ffffff;
-  --popover-foreground: #263a43;
+  --background: #fbfaf7;
+  --foreground: #292824;
+  --card: #fbfaf7;
+  --card-foreground: #292824;
+  --popover: #fffefa;
+  --popover-foreground: #292824;
   --primary: #ed5537;
   --primary-foreground: #ffffff;
-  --secondary: #eaf1f4;
-  --secondary-foreground: #263a43;
-  --muted: #f5f7f8;
-  --muted-foreground: #496876;
-  --accent: #eaf1f4;
-  --accent-foreground: #263a43;
+  --secondary: #ebe9e4;
+  --secondary-foreground: #292824;
+  --muted: #f4f3f0;
+  --muted-foreground: #64615b;
+  --accent: #ebe9e4;
+  --accent-foreground: #292824;
   --destructive: #c73e2a;
   --destructive-foreground: #ffffff;
-  --border: #e4ebef;
-  --input: #e4ebef;
+  --border: #dedbd5;
+  --input: #dedbd5;
   --ring: #ed5537;
 
-  --sidebar: #f5f7f8;
-  --sidebar-foreground: #263a43;
+  --sidebar: #f4f3f0;
+  --sidebar-foreground: #292824;
   --sidebar-primary: #ed5537;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eaf1f4;
-  --sidebar-accent-foreground: #263a43;
-  --sidebar-border: #e4ebef;
+  --sidebar-accent: #ebe9e4;
+  --sidebar-accent-foreground: #292824;
+  --sidebar-border: #dedbd5;
   --sidebar-ring: #ed5537;
 }
 
@@ -179,6 +179,8 @@ html,
 body,
 #root {
   height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {
@@ -186,5 +188,12 @@ body {
   font-family: var(--font-sans);
   background: var(--color-paper);
   color: var(--color-ink);
-  -webkit-font-smoothing: antialiased;
+  -webkit-font-smoothing: auto;
+  text-rendering: optimizeLegibility;
+}
+
+/* Session navigation is structural, not an alert. Keep keyboard focus visible without
+   borrowing the coral action ring used by send and confirmation controls. */
+.clawdot-session-button:focus-visible {
+  box-shadow: 0 0 0 1px rgb(90 106 102 / 35%);
 }

@@ -45,9 +45,9 @@
             "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/docs_drift.py\"",
             "timeout": 600,
             "asyncRewake": true,
-            "statusMessage": "Syncing Claude docs",
-            "rewakeSummary": "Claude docs drift",
-            "rewakeMessage": "The Claude-docs hook ran after your git command:"
+            "statusMessage": "Syncing server-owned agent docs",
+            "rewakeSummary": "Agent docs drift",
+            "rewakeMessage": "The server-owned agent-docs hook ran after your git command:"
           },
           {
             "type": "command",

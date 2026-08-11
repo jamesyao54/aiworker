@@ -45,7 +45,7 @@ export function AssistantMessage({
           Revealed on hover — none of it is the answer, and a permanent strip under every
           message turns a conversation into a log. focus-within keeps it keyboard-reachable. */}
       {!streaming && text.trim() && (
-        <div className="mt-2 flex items-center gap-2 text-[11px] text-subtle opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
+        <div className="mt-2.5 flex items-center gap-2 text-[10px] text-subtle opacity-65 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
           <CopyButton text={stripThinking(text)} />
           {at && (
             <time

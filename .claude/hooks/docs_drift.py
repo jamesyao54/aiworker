@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep the Claude docs true to the code, locally and with no credentials of their own.
+"""Keep server-owned agent docs true to the code, locally and with no credentials of their own.
 
 Runs from a PostToolUse hook on Bash (.claude/settings.json). When the command was a
 `git commit` or `gh pr create`, it maps the changed paths against a table of facts the docs
@@ -35,7 +35,7 @@ import sys
 # Only these paths are ever edited.
 DOCS = [
     "CLAUDE.md",
-    "surfaces/clawdotx/CLAUDE.md",
+    "docs/contracts/clawdotx-server.md",
     "docs/backend-scope.md",
     ".claude",
 ]
@@ -45,23 +45,25 @@ DOCS = [
 # makes is noise, and a claim with no rule is one nobody will notice going stale.
 RULES: list[tuple[str, str]] = [
     (r"^coworker/events\.py",
-     "CLAUDE.md + surfaces/clawdotx/CLAUDE.md — the event contract is mirrored BY HAND in "
-     "surfaces/clawdotx/src/lib/protocol.ts; recheck the mirror and the stated inbound-kind counts"),
+     "docs/contracts/clawdotx-server.md — the event contract is mirrored BY HAND in "
+     "surfaces/clawdotx/src/lib/protocol.ts; recheck the mirror and the stated gap"),
     (r"^coworker/server/app\.py",
-     'CLAUDE.md "The server contract" — routes, the ws_session inbound kinds, the origin gate, '
-     'and the "~line 1940" pointer'),
+     "docs/contracts/clawdotx-server.md — routes, ws_session inbound kinds, synthesized events, "
+     "the origin gate, token behavior, endpoints, and attachment limits"),
     (r"^surfaces/clawdotx/src/lib/protocol\.ts",
-     "CLAUDE.md + surfaces/clawdotx/CLAUDE.md — whether the mirror still matches events.py, and "
-     'whether the "9 accepted vs 7 implemented" gap still holds'),
+     "docs/contracts/clawdotx-server.md — whether the mirror still matches the server and whether "
+     "the stated client gap still holds; never edit the frontend from this hook"),
     (r"^surfaces/clawdotx/src/store\.ts",
-     "surfaces/clawdotx/CLAUDE.md — it cites store.ts line numbers for the unimplemented "
-     "directory/plan responses"),
+     "docs/contracts/clawdotx-server.md — whether directory/plan responses still deadlock and "
+     "whether every declared event now has a reducer branch"),
     (r"^coworker/agent\.py",
      'CLAUDE.md "Endpoints vs capabilities" — this file registers tools into every session, '
      "which is that whole section's basis"),
     (r"^coworker/permissions\.py",
-     "CLAUDE.md — permission modes are mirrored as Mode/MODES in protocol.ts, and the "
-     "empty-allowlist gotcha lives here"),
+     "docs/contracts/clawdotx-server.md — permission modes are mirrored as Mode/MODES in "
+     "protocol.ts; CLAUDE.md also documents the empty-allowlist gotcha"),
+    (r"^coworker/engine\.py",
+     "docs/contracts/clawdotx-server.md — ApprovalOutcome is mirrored as Decision in the client"),
     (r"^coworker/config\.py",
      "CLAUDE.md gotchas — DEFAULT_ALLOWED_COMMANDS is documented as intentionally empty"),
     (r"^pyproject\.toml",
@@ -71,14 +73,6 @@ RULES: list[tuple[str, str]] = [
      'CLAUDE.md "Commands" — the CI job list, including the claim that clawdotX has no job'),
     (r"^packaging/setup_dev_env\.sh",
      'CLAUDE.md "Commands" — the bootstrap step is quoted verbatim'),
-    (r"^surfaces/clawdotx/package\.json",
-     "surfaces/clawdotx/CLAUDE.md — scripts, and the stack list (React 19 / Tailwind 4 / "
-     "zustand / shadcn)"),
-    (r"^surfaces/clawdotx/vite\.config\.ts",
-     'surfaces/clawdotx/CLAUDE.md — port 1421, the dev-only /__token endpoint, base:"./"'),
-    (r"^surfaces/clawdotx/src/index\.css",
-     "surfaces/clawdotx/CLAUDE.md — the brand tokens and the coral-is-the-only-saturated-colour "
-     "rule"),
     (r"^\.claude/",
      'CLAUDE.md "These docs maintain themselves" — the hook and its RULES table are described '
      "there"),
@@ -216,8 +210,8 @@ def main() -> int:
     # Lockfiles are generated and would eat the whole budget.
     diff = git("diff", rng, "--", ".", ":(exclude)*.lock", ":(exclude)package-lock.json")[:120_000]
 
-    prompt = f"""You are maintaining this repository's Claude documentation so it stays true to the code.
-Read CLAUDE.md first — it explains what this fork is and how the pieces fit.
+    prompt = f"""You are maintaining this repository's server-owned agent documentation so it stays true to the code.
+Read CLAUDE.md and docs/contracts/clawdotx-server.md first.
 
 {what} touched files the docs describe. Here is the diff:
 
@@ -232,6 +226,8 @@ You may edit ONLY these: {docs_text}
 Rules:
 - Correct only claims the diff actually falsified. A claim that is still true stays EXACTLY
   as written — do not rephrase, reorder, expand, or "improve" prose.
+- Respect maintainer ownership: never edit surfaces/clawdotx/**. The frontend belongs to Codex.
+  If its mirror is stale, update the shared contract with a precise handoff note instead.
 - Verify line-number and route pointers ("~line 1940", "store.ts:336") against the code as
   it now stands. Delete a pointer whose target is gone.
 - Never document something this change did not touch. This is drift correction, not new
