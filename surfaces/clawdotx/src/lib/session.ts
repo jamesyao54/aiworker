@@ -1,5 +1,5 @@
 import type { ClientMessage, ServerEvent } from "./protocol";
-import { token, wsBase } from "./protocol";
+import { connectionToken, wsBase } from "./connection";
 
 /** One live session socket.
  *
@@ -21,7 +21,7 @@ export class Session {
   ) {}
 
   connect(agent = "cowork"): void {
-    const t = token();
+    const t = connectionToken();
     const url = `${wsBase()}/ws/session/${this.id}?agent=${encodeURIComponent(agent)}`;
     const ws = t ? new WebSocket(url, ["openworker", t]) : new WebSocket(url);
     this.ws = ws;

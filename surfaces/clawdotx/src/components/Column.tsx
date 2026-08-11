@@ -5,8 +5,8 @@ import { cn } from "../lib/utils";
  *  the same pixel; putting it inside makes that region narrower than its neighbours by
  *  twice the padding, which is what had the transcript sitting inboard of the input.
  *
- *  42rem, not 48: at 14px a wider column runs past ~50 CJK characters a line, where the
- *  eye starts losing the return sweep. Size and measure move together. */
+ *  48rem keeps the 14px transcript close to Claude's dense reading measure: wide enough
+ *  for tool output and tables without turning CJK paragraphs into long scanning lines. */
 export function Column({
   children,
   className,
@@ -16,7 +16,7 @@ export function Column({
 }) {
   return (
     <div className="px-6">
-      <div className={cn("mx-auto w-full max-w-[42rem]", className)}>{children}</div>
+      <div className={cn("mx-auto w-full max-w-[48rem]", className)}>{children}</div>
     </div>
   );
 }

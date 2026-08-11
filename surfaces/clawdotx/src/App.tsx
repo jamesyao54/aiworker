@@ -7,9 +7,10 @@ import { Transcript } from "./components/Transcript";
 import { Composer } from "./components/Composer";
 import { ApprovalCard } from "./components/ApprovalCard";
 import { QuestionCard } from "./components/QuestionCard";
+import { ConversationHeader } from "./components/ConversationHeader";
 
 export default function App() {
-  const { status, boot, syncRoute } = useStore();
+  const { boot, syncRoute } = useStore();
   const routed = useRouteSession();
   const started = useRef(false);
 
@@ -25,30 +26,18 @@ export default function App() {
     void syncRoute(routed);
   }, [routed, syncRoute]);
 
-  // Only a genuine failure gets a banner. `idle` is the pre-connect first paint, and
-  // negating the good states made it flash for a frame on every load. Listing the bad
-  // ones also means a future state defaults to silent rather than to a false alarm.
-  const broken =
-    status.state === "closed" ||
-    status.state === "rejected" ||
-    status.state === "error";
-
   return (
     // Every shadcn Sidebar part calls useSidebar(), which THROWS without this provider —
     // one missing wrapper takes down the whole tree, not just the rail.
-    <SidebarProvider className="min-h-0">
-      <div className="flex h-screen w-full bg-paper text-ink">
+    <SidebarProvider
+      className="h-full min-h-0 overflow-hidden"
+      style={{ "--sidebar-width": "15rem" } as React.CSSProperties}
+    >
+      <div className="flex h-full w-full overflow-hidden bg-paper text-ink">
         <Sidebar />
 
-        <main className="relative flex min-w-0 flex-1 flex-col">
-          {broken && (
-            /* `broken` narrows `status` to the three failure variants, each of
-               which carries a detail — no fallback branch needed. */
-            <div className="border-b border-line bg-brand-soft px-6 py-2 text-xs text-brand-strong">
-              {status.detail}
-            </div>
-          )}
-
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <ConversationHeader />
           <Transcript />
           <ApprovalCard />
           <QuestionCard />

@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import { getMessages, getSessions, getSettings, type SessionRow } from "./lib/api";
 import {
-  loadToken,
   type Attachment,
   type Decision,
   type Mode,
@@ -9,6 +8,13 @@ import {
   type QuestionData,
   type ServerEvent,
 } from "./lib/protocol";
+import {
+  activateConnection,
+  connectionConfig,
+  friendlyConnectionError,
+  initializeConnection,
+  type ConnectionConfig,
+} from "./lib/connection";
 import { itemsFromMessages } from "./lib/replay";
 import { Session, type Status } from "./lib/session";
 import { addTurn, emptyUsage, type Usage } from "./lib/usage";
@@ -57,9 +63,12 @@ interface State {
   sessions: SessionRow[];
   sessionId: string;
   mode: Mode;
+  connection: ConnectionConfig;
+  connectionError: string;
   /** False until boot() has finished claiming the initial route. */
   booted: boolean;
   boot: () => Promise<void>;
+  reconnect: (config: ConnectionConfig, persist?: boolean) => Promise<boolean>;
   newSession: (opts?: { push?: boolean }) => void;
   openSession: (id: string, opts?: { push?: boolean }) => Promise<void>;
   syncRoute: (id: string | null) => Promise<void>;
@@ -90,36 +99,20 @@ export const useStore = create<State>((set, get) => ({
   sessions: [],
   sessionId: "",
   mode: "interactive",
+  connection: connectionConfig(),
+  connectionError: "",
   booted: false,
 
   boot: async () => {
-    try {
-      await loadToken(); // must precede every authenticated call
-      const [s, rows] = await Promise.all([getSettings(), getSessions()]);
-      set({
-        model: s.model,
-        models: s.models,
-        labels: s.model_labels,
-        contextWindows: s.model_context_windows ?? {},
-        sessions: rows,
-      });
-    } catch (e) {
-      set({ status: { state: "error", detail: String(e) } });
-      return;
-    }
-    // The address bar is the source of truth on load: /session/<id> resumes that
-    // conversation (this is what makes refresh non-destructive), bare / starts a new one.
-    // Anything thrown here would otherwise become an unhandled rejection and leave the
-    // UI sitting on `idle` with no clue why — surface it as the connection status.
-    try {
-      const routed = sessionIdFromHash();
-      if (routed) await get().openSession(routed);
-      else get().newSession();
-    } catch (e) {
-      set({ status: { state: "error", detail: `无法建立会话: ${e}` } });
-    } finally {
-      set({ booted: true });
-    }
+    const config = await initializeConnection();
+    set({ connection: config });
+    await establishConnection(set, get);
+  },
+
+  reconnect: async (config, persist = false) => {
+    const active = activateConnection(config, persist);
+    set({ connection: active });
+    return establishConnection(set, get);
   },
 
   // Back/Forward changed the URL — follow it without touching history again.
@@ -142,7 +135,7 @@ export const useStore = create<State>((set, get) => ({
     session = new Session(
       id,
       (e) => apply(e, set),
-      (status) => set({ status }),
+      (status) => set({ status, connectionError: statusDetail(status) }),
     );
     session.connect("cowork");
   },
@@ -161,7 +154,7 @@ export const useStore = create<State>((set, get) => ({
     session = new Session(
       id,
       (e) => apply(e, set),
-      (status) => set({ status }),
+      (status) => set({ status, connectionError: statusDetail(status) }),
     );
     session.connect("cowork");
   },
@@ -214,12 +207,58 @@ export const useStore = create<State>((set, get) => ({
 
 type Set = (fn: (s: State) => Partial<State>) => void;
 
+async function establishConnection(
+  set: Set,
+  get: () => State,
+): Promise<boolean> {
+  session?.close();
+  session = null;
+  set(() => ({
+    status: { state: "connecting" },
+    connectionError: "",
+    booted: false,
+    running: false,
+    approval: null,
+    question: null,
+  }));
+
+  try {
+    const [settings, rows] = await Promise.all([getSettings(), getSessions()]);
+    set(() => ({
+      model: settings.model,
+      models: settings.models,
+      labels: settings.model_labels,
+      contextWindows: settings.model_context_windows ?? {},
+      sessions: rows,
+    }));
+
+    const routed = sessionIdFromHash();
+    if (routed) await get().openSession(routed, { push: false });
+    else get().newSession();
+    set(() => ({ booted: true }));
+    return true;
+  } catch (error) {
+    const detail = friendlyConnectionError(error);
+    set(() => ({
+      status: { state: "error", detail },
+      connectionError: detail,
+      booted: true,
+    }));
+    return false;
+  }
+}
+
+function statusDetail(status: Status): string {
+  return "detail" in status ? status.detail : "";
+}
+
 /** One event → one transcript mutation. */
 function apply(e: ServerEvent, set: Set): void {
   switch (e.type) {
     case "ready":
       set(() => ({
         status: { state: "ready" },
+        connectionError: "",
         model: e.data.model,
         mode: e.data.mode as Mode,
       }));

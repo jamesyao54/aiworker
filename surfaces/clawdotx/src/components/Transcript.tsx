@@ -31,13 +31,15 @@ export function Transcript() {
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-1 items-center justify-center px-6">
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden px-6">
         <div className="max-w-md text-center">
-          <Logo className="mx-auto mb-4 size-12" />
-          <h1 className="mb-2 text-xl font-semibold tracking-tight">
+          <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl border border-line bg-panel shadow-sm">
+            <Logo className="size-7" />
+          </div>
+          <h1 className="mb-2 text-[22px] font-semibold tracking-[-0.03em]">
             今天做点什么？
           </h1>
-          <p className="text-sm text-dim">
+          <p className="text-[13px] leading-6 text-dim">
             直接说需求就行。要动文件或跑命令时，会先弹审批卡片等你确认。
           </p>
         </div>
@@ -46,8 +48,8 @@ export function Transcript() {
   }
 
   return (
-    <div ref={scroller} className="relative flex-1 overflow-y-auto">
-      <Column className="flex flex-col py-8">
+    <div ref={scroller} className="relative min-h-0 flex-1 overscroll-contain overflow-y-auto">
+      <Column className="flex flex-col pt-6 pb-10">
         {items.map((item, i) => (
           <div
             key={i}
@@ -55,8 +57,10 @@ export function Transcript() {
               item.kind === "user"
                 ? "mt-8 first:mt-0" // a new turn opens here
                 : items[i - 1]?.kind === "user"
-                  ? "mt-5" // the reply to it
-                  : "mt-3.5" // continuation within the same reply
+                  ? "mt-4" // the reply to it
+                  : item.kind === "tool" && items[i - 1]?.kind === "tool"
+                    ? "mt-1.5" // tool sequences should read as one run
+                    : "mt-3" // continuation within the same reply
             }
           >
             <Row item={item} />
@@ -88,7 +92,7 @@ function Row({ item }: { item: Item }) {
   if (item.kind === "user") {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-panel px-4 py-2.5 text-[14px] leading-[1.5] text-ink">
+        <div className="max-w-[78%] whitespace-pre-wrap rounded-[14px] bg-wash/65 px-3.5 py-2 text-[14px] leading-[1.5] font-[450] text-ink">
           {item.text}
         </div>
       </div>

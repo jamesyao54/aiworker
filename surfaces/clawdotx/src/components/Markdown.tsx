@@ -8,21 +8,21 @@ import { CodeBlock } from "./CodeBlock";
 // Element styling lives here rather than in a `prose` class so each tag can be tuned
 // for a chat transcript (tighter vertical rhythm than an article).
 const components: Components = {
-  p: ({ children }) => <p className="mb-3.5 last:mb-0">{children}</p>,
+  p: ({ children }) => <p className="mb-3 last:mb-0">{children}</p>,
   h1: ({ children }) => (
-    <h1 className="mt-7 mb-2.5 text-[17px] font-semibold first:mt-0">{children}</h1>
+    <h1 className="mt-7 mb-2.5 text-[18px] font-semibold tracking-[-0.02em] first:mt-0">{children}</h1>
   ),
   h2: ({ children }) => (
-    <h2 className="mt-6 mb-2 text-[15px] font-semibold first:mt-0">{children}</h2>
+    <h2 className="mt-6 mb-2 text-[16px] font-semibold tracking-[-0.015em] first:mt-0">{children}</h2>
   ),
   h3: ({ children }) => (
     <h3 className="mt-5 mb-1.5 text-[14px] font-semibold first:mt-0">{children}</h3>
   ),
   ul: ({ children }) => (
-    <ul className="mb-3.5 list-disc space-y-1 pl-5 last:mb-0 marker:text-subtle">{children}</ul>
+    <ul className="mb-3 list-disc space-y-1 pl-5 last:mb-0 marker:text-subtle">{children}</ul>
   ),
   ol: ({ children }) => (
-    <ol className="mb-3.5 list-decimal space-y-1 pl-5 last:mb-0 marker:text-subtle">{children}</ol>
+    <ol className="mb-3 list-decimal space-y-1 pl-5 last:mb-0 marker:text-subtle">{children}</ol>
   ),
   strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
   a: ({ href, children }) => (
@@ -96,7 +96,7 @@ export const Markdown = memo(({ children }: { children: string }) => {
     [children],
   );
   return (
-    <div className="text-[14px] leading-[1.5]">
+    <div className="text-[14px] leading-[1.5] font-[450] tracking-[-0.002em]">
       {blocks.map((b, i) => (
         <Block key={i} text={b} />
       ))}

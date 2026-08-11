@@ -3,6 +3,10 @@
 The product. A browser client for the local OpenWorker agent server, built to be iterated
 on independently of `surfaces/gui` (React 18 + Tauri, upstream, being retired).
 
+This is the canonical frontend guide shared by Claude Code and Codex. Codex owns frontend
+writes. Claude may read this directory to verify server compatibility but does not edit it from
+a server task unless the user explicitly assigns a cross-boundary change.
+
 React 19 · Vite · Tailwind 4 · zustand · shadcn (`style: base-nova`, lucide icons).
 Path alias `@/*` → `src/*`.
 
@@ -26,6 +30,16 @@ verification story, so run it.
 npm run typecheck && npm run build
 ```
 
+For the macOS desktop shell, install Rust once and then run:
+
+```bash
+npm run desktop:dev
+```
+
+This starts Vite on 1421 and opens the Tauri WebView with hot reload. Debug builds expose the
+Web Inspector. `npm run desktop:build:debug` produces a local development `.app`; use
+`npm run desktop:build` for the release bundle.
+
 ## Shape
 
 ```
@@ -34,6 +48,7 @@ src/
   App.tsx           layout: Sidebar | Transcript + ApprovalCard + QuestionCard + Composer
   lib/
     protocol.ts     hand-written mirror of the server's event + message types
+    connection.ts   runtime host / port / token config, persisted in browser storage
     session.ts      one live WebSocket, auth via subprotocol
     api.ts          the 3 REST calls (settings, sessions, messages)
     replay.ts       persisted provider-format messages → the same Item[] the live path builds
@@ -50,28 +65,31 @@ arrives as provider-format messages and goes through `replay.ts`. Both must land
 identical shape — this is the seam where a chat client usually breaks, which is why replay
 is isolated in its own file. Change the `Item` union and you have changed both paths.
 
-**`protocol.ts` is a hand mirror, not codegen.** Truth lives in `coworker/events.py`
-(`EventType`) and the `ws_session` inbound `kind ==` chain in `coworker/server/app.py`
-(~line 1940). Nothing enforces agreement. When you touch either side, touch both.
+**`protocol.ts` is a hand mirror, not codegen.** Read
+`../../docs/contracts/clawdotx-server.md` for the canonical transport, authentication, event,
+message, mode, approval, attachment, and known-gap contract. When the server contract moves,
+Codex updates the TypeScript mirror, reducer, and UI after Claude lands the server change;
+frontend work does not edit Python to force agreement.
 
-**Two inbound kinds are unimplemented.** The server accepts 9; we send 7.
-`directory_response` and `plan_response` are missing, so `directory_requested` /
-`plan_proposed` block the engine forever. `store.ts:336` renders a loud notice instead of
-hanging silently — that's a placeholder, not a fix. Implement both, or remove the tools
-that raise them (`request_directory_tool`, `propose_plan_tool` in `coworker/agent.py`).
-
-**Auth is per page load, and the token is per server start.** `openworker-server` mints a
-fresh token every boot and deletes it on exit, so nothing may bake one in.
-`loadToken()` fetches `/__token` — a **dev-only** Vite middleware (`vite.config.ts`) that
-re-reads the file per request. It has no production equivalent; packaging clawdotX means
-solving token delivery, not copying this.
+**Connection config is runtime state.** The sidebar Settings dialog owns Host, Port, and Token;
+`lib/connection.ts` validates and persists it in browser local storage, while `VITE_OW_*`
+values remain first-run defaults. With no configured token, local development can still read
+`/__token` from the **dev-only** Vite middleware (`vite.config.ts`). It has no production
+equivalent. This developer workspace may use a git-ignored `.env.local` so local browser and
+desktop debug builds connect without re-entry. Never commit that file: Vite embeds its values in
+the built JavaScript, so any bundle produced with `VITE_OW_TOKEN` is private developer software,
+not a distributable release. macOS permits user-configured HTTP/WS endpoints
+for trusted LAN/tailnet debugging through the desktop `Info.plist` transport settings. Bundled
+apps serve their static frontend from `http://localhost:14321` via `tauri-plugin-localhost` so
+WKWebView does not block the plain-HTTP REST/WebSocket transport as mixed content. This plugin is
+appropriate for the current trusted developer client; revisit the localhost threat model before
+public distribution.
 
 The token reaches any browser that can load the page. Serve on a trusted network only.
 
-**The WS carries auth in the subprotocol** (`["openworker", <token>]`) because a browser
-cannot set headers on a WS handshake. A bad token or a disallowed Origin closes with
-**1008 before accept** — `session.ts` reports that distinctly, and `_BASE_ORIGIN_PATTERN`
-in `app.py` is what to change if clawdotX moves to a new origin.
+**WebSocket authentication and origin rejection are contract behavior.** `session.ts` reports
+an authentication/origin close distinctly. If that behavior changes, update the shared
+contract first and keep the client error path aligned with it.
 
 **Close code 1006 is ambiguous.** Tearing down a socket mid-handshake looks exactly like a
 real drop, so `Session.closing` suppresses status on deliberate closes. Without it every
@@ -86,8 +104,8 @@ day nested routes appear.
 **`crypto.randomUUID` is secure-context-only** and throws on a plain-http LAN address —
 which is how this surface gets served. `lib/uuid.ts` falls back to `getRandomValues`.
 
-**`apiHost()` derives from `location.hostname`, never `127.0.0.1`.** Hardcoding loopback
-would point at the *viewer's* machine when the page is opened over the LAN.
+**The first-run endpoint is the team's remote development server.** `VITE_OW_HOST` may override
+it for another environment; a user-saved Settings value still wins on subsequent launches.
 
 ## Conventions
 
@@ -100,7 +118,8 @@ would point at the *viewer's* machine when the page is opened over the LAN.
   which **throws** without it, taking down the whole app rather than just the rail.
 - Colour: coral (`--color-brand` `#ED5537`) is the only saturated colour in the interface
   and marks what the user acts on or must attend to. Nothing decorative wears it, or it
-  stops meaning anything. Everything else is the blue-grey ramp. Two token families in
+  stops meaning anything. Everything else is the warm-neutral ramp shared by the paper
+  canvas and dense sidebar. Two token families in
   `index.css` stay unmerged on purpose — `--color-*` are our brand roles, the semantic set
   (`--background`, `--primary`, `--ring`, …) is what shadcn expects, mapped via
   `@theme inline`.
@@ -110,7 +129,6 @@ would point at the *viewer's* machine when the page is opened over the LAN.
 ## Not built yet
 
 Approvals, ask_user, attachments, model + mode pickers, interrupt, history replay, session
-switching and per-reply usage all work. Missing: directory/plan responses (above), skills,
-memory, connectors, inbox, artifacts, roots management, and any desktop packaging — the
-Tauri shell for this surface does not exist. `base: "./"` and hash routing are already in
-place for it.
+switching and per-reply usage all work. The Tauri 2 shell supports macOS development and local
+bundles, but release signing/notarization is not configured. Missing product areas: skills,
+memory, connectors, inbox, artifacts, and roots management.

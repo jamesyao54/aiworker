@@ -29,7 +29,9 @@ being retired, so a failure here is worth reporting but not worth a detour to fi
 the change caused it.
 
 **Touched the wire contract** (`coworker/events.py`, `ws_session` in
-`coworker/server/app.py`, or `protocol.ts`): also run `/protocol-sync`.
+`coworker/server/app.py`, or `protocol.ts`): also run `/protocol-sync`. A server-side contract
+change must update `docs/contracts/clawdotx-server.md`; report the required Codex handoff rather
+than editing the frontend from a Claude server task.
 
 **Deleted a `coworker/` subsystem:** additionally confirm nothing still imports it
 (`grep -rn "<module>" coworker/ tests/`), that no orphaned tests remain, and that

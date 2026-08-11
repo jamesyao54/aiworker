@@ -24,6 +24,19 @@ is in scope, what is out, and the dependency facts behind each call.
 while it lasts: it exercises nearly every endpoint and event, so it answers "how is this
 supposed to behave" faster than reading the Python. Don't invest in it.
 
+## Maintainer ownership
+
+Claude Code owns the Python server. Its normal write scope is `coworker/**`, `tests/**`,
+`pyproject.toml`, backend packaging, `docs/backend-scope.md`, and server-facing shared contract
+documentation. Codex owns `surfaces/clawdotx/**`.
+
+You may read clawdotX to understand compatibility and verify a server change, but do not edit
+it from a server task. When a server change affects the client contract, land a
+backward-compatible server change first, update `docs/contracts/clawdotx-server.md`, and hand
+the frontend update to Codex. Do not make both sides agree by quietly editing the TypeScript
+mirror. A user may explicitly assign a cross-boundary task; absent that instruction, keep the
+ownership split.
+
 ## Layout
 
 ```
@@ -85,14 +98,17 @@ dropping the two gui jobs once that surface is retired) is pending work.
 
 ## These docs maintain themselves (partly)
 
-CLAUDE.md is read into the context of every session in this repo, so a stale claim here is
-worse than a stale README: it silently misinforms every future change.
+CLAUDE.md is read into the context of every Claude session in this repo, while Codex reads
+`AGENTS.md`. Shared contract facts live in `docs/contracts/clawdotx-server.md`; a stale claim
+in any of these files silently misinforms future changes.
 
-`.claude/hooks/docs_drift.py` pushes back. It runs from a `PostToolUse` hook on Bash; when
-the command was a `git commit` or `gh pr create`, it maps the changed paths against a table
-of claims these docs make, and hands the diff plus the specific hits to `claude -p`, which
-corrects them. It uses your existing `claude` login — no API key, no repository secret, no
-CI. `--allowedTools Read,Edit` and a hard path whitelist keep it off the source tree.
+`.claude/hooks/docs_drift.py` pushes back on drift in server-owned agent docs. It runs from a
+`PostToolUse` hook on Bash; when the command was a `git commit` or `gh pr create`, it maps the
+changed paths against a table of claims and hands the diff plus the specific hits to
+`claude -p`, which corrects them. It uses your existing `claude` login — no API key, no
+repository secret, no CI. `--allowedTools Read,Edit` plus an explicit document whitelist and
+maintainer-ownership rule in the prompt keep it off both source trees. Frontend guide
+maintenance belongs to Codex.
 
 It runs in the background (`asyncRewake`), so it never makes you wait on a commit, and its
 edits are left **uncommitted on purpose**: it wakes the session to tell you what changed,
@@ -127,38 +143,11 @@ already checked out in another worktree (git forbids that, and it is the normal 
 
 ## The server contract
 
-One local FastAPI process bound to 127.0.0.1 is the whole backend. Two channels:
-
-- **REST `/v1/*`** — auth via the `X-OpenWorker-Token` header.
-- **WebSocket `/ws/session/<id>?agent=<persona>`** — the live turn. Auth rides the
-  subprotocol (`["openworker", <token>]`) because a browser cannot set headers on a WS
-  handshake. Bad token or disallowed Origin ⇒ close code **1008 before accept**.
-
-The token is minted fresh on every server start at `<state-dir>/sidecar-8765.token` and
-deleted on exit, so nothing may cache it across restarts. `<state-dir>` is
-`~/.config/coworker` (macOS/Linux) or `%APPDATA%\coworker` (Windows), overridable with
-`COWORKER_STATE_DIR`.
-
-`app.py` gates browser origins deliberately (`_BASE_ORIGIN_PATTERN`): loopback binding is
-not enough, because any page in the user's browser can reach loopback. Requests with no
-`Origin` header (curl, native clients, tests) are allowed on purpose. If clawdotX is
-served from a new origin, that pattern is what has to change.
-
-**clawdotX uses 4 of ~90 endpoints**: `/v1/settings`, `/v1/sessions`,
-`/v1/sessions/<id>/messages`, and the WS. That ratio is the single most useful fact when
-deciding what to delete — but read `docs/backend-scope.md` first, because an unused
-endpoint is not the same as an unwanted capability (see below).
-
-**Event/message types are defined in Python and mirrored by hand in TypeScript.** Sources
-of truth: `coworker/events.py` (`EventType`) and the `ws_session` inbound `kind ==` chain
-in `coworker/server/app.py` (~line 1940). Mirror: `surfaces/clawdotx/src/lib/protocol.ts`.
-No codegen — change one side, change the other.
-
-Known gap: the server accepts **9** inbound kinds, clawdotX implements **7**.
-`directory_response` and `plan_response` are missing, so `directory_requested` /
-`plan_proposed` hang the turn; the store renders a loud notice rather than failing
-silently (`surfaces/clawdotx/src/store.ts:336`). Either implement both or remove the
-tools that raise them — leaving it is a live deadlock.
+Read `docs/contracts/clawdotx-server.md` before changing REST routes, WebSocket behavior,
+authentication, events, permission modes, approvals, or attachments. It is the shared
+contract and handoff point between the Claude-maintained server and Codex-maintained frontend.
+Server code remains the implementation source of truth; update the contract document in the
+same server change whenever observable behavior moves.
 
 ## Endpoints vs capabilities
 
